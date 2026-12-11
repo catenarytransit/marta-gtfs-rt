@@ -1,0 +1,5 @@
+trip_id,arrival_time,departure_time,stop_id,stop_sequence
+regular,24:04:00,24:04:00,FIVE,1
+regular,24:09:00,24:09:00,AIR,2
+special-night,24:04:00,24:04:00,FIVE,1
+special-night,24:09:00,24:09:00,AIR,2

@@ -1,0 +1,3 @@
+stop_id,stop_name,stop_lat,stop_lon
+FIVE,Five Points,33.753,-84.391
+AIR,Airport,33.640,-84.446

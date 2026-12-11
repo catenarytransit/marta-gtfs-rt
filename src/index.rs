@@ -228,7 +228,7 @@ impl MartaScheduleIndex {
 
         let mut services = HashMap::with_capacity(used_service_ids.len());
         for service_id in used_service_ids {
-            let weekly = gtfs.calendar.get(&service_id).and_then(|calendar| {
+            let weekly = gtfs.calendar.get(&service_id).map(|calendar| {
                 let mut weekdays = 0u8;
                 if calendar.monday { weekdays |= 1 << 0; }
                 if calendar.tuesday { weekdays |= 1 << 1; }
@@ -237,23 +237,24 @@ impl MartaScheduleIndex {
                 if calendar.friday { weekdays |= 1 << 4; }
                 if calendar.saturday { weekdays |= 1 << 5; }
                 if calendar.sunday { weekdays |= 1 << 6; }
-                // gtfs-structures exposes Chrono dates; convert once at index build.
-                Some(WeeklyCalendar {
-                    start_date: calendar.start_date.to_string().parse::<Date>().ok()?,
-                    end_date: calendar.end_date.to_string().parse::<Date>().ok()?,
+                // The published gtfs-structures 0.52 uses Jiff 0.2; this crate
+                // retains Jiff 1.0 for bundled timezone handling. Copy civil components
+                // across the version boundary without string formatting or parsing.
+                WeeklyCalendar {
+                    start_date: Date::new(calendar.start_date.year(), calendar.start_date.month(), calendar.start_date.day())
+                        .expect("valid GTFS start date"),
+                    end_date: Date::new(calendar.end_date.year(), calendar.end_date.month(), calendar.end_date.day())
+                        .expect("valid GTFS end date"),
                     weekdays,
-                })
+                }
             });
 
             let mut exceptions = HashMap::new();
             if let Some(calendar_dates) = gtfs.calendar_dates.get(&service_id) {
                 for exception in calendar_dates {
-                    if let Ok(date) = exception.date.to_string().parse::<Date>() {
-                        exceptions.insert(
-                            date,
-                            matches!(exception.exception_type, Exception::Added),
-                        );
-                    }
+                    let date = Date::new(exception.date.year(), exception.date.month(), exception.date.day())
+                        .expect("valid GTFS exception date");
+                    exceptions.insert(date, matches!(exception.exception_type, Exception::Added));
                 }
             }
 
