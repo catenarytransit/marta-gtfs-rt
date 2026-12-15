@@ -42,6 +42,7 @@ A one-shot `fetch_marta_gtfs_rt()` helper is provided for compatibility with the
 5. **GTFS-Realtime output**
    - Emit a TripUpdate with the matched `trip_id`, `route_id`, service date, GTFS platform `stop_id`, stop sequence, predicted arrival timestamp and MARTA delay.
    - Emit a VehiclePosition using `TRAIN_ID` and MARTA latitude/longitude when available.
+   - During `fetch`, query MARTA’s public GetVehiclePositions endpoint concurrently. Both feeds use `101:(299-300-190-189)` for vehicle ID and label when the consist timestamp is within five minutes of the latest arrival observation. Missing data, a failed request or a two-second timeout leaves the train number alone. Entity IDs and assignment keys remain stable. Offline `process_rows` uses only the train number.
 
 ## Complexity
 

@@ -4,6 +4,7 @@
 //! process should keep one [`MartaGtfsRt`] alive across polls so the static GTFS pattern index
 //! and short-lived `TRAIN_ID -> trip_id` assignments are reused.
 
+mod consists;
 mod index;
 mod matcher;
 mod models;
@@ -110,22 +111,34 @@ impl MartaGtfsRt {
         client: &reqwest::Client,
         api_key: &str,
     ) -> Result<MartaGtfsRtResults, MartaError> {
-        let response = rail_realtime_request(client, &self.config.realtime_url, api_key)
-            .send()
-            .await
-            .map_err(reqwest::Error::without_url)?
-            .error_for_status()
-            .map_err(reqwest::Error::without_url)?;
-        let rows = response
-            .json::<Vec<MartaTrainRow>>()
-            .await
-            .map_err(reqwest::Error::without_url)?;
-        Ok(self.process_rows(rows))
+        let arrivals = async {
+            let response = rail_realtime_request(client, &self.config.realtime_url, api_key)
+                .send()
+                .await
+                .map_err(reqwest::Error::without_url)?
+                .error_for_status()
+                .map_err(reqwest::Error::without_url)?;
+            let rows = response
+                .json::<Vec<MartaTrainRow>>()
+                .await
+                .map_err(reqwest::Error::without_url)?;
+            Ok::<_, MartaError>(rows)
+        };
+        let (rows, consists) = tokio::join!(arrivals, consists::fetch(client));
+        Ok(self.process_with_consists(rows?, &consists.unwrap_or_default()))
     }
 
     /// Convert an already-fetched MARTA JSON response. This is useful for tests, replay and
     /// deployments where HTTP fetching is handled outside the library.
     pub fn process_rows(&self, rows: Vec<MartaTrainRow>) -> MartaGtfsRtResults {
+        self.process_with_consists(rows, &HashMap::new())
+    }
+
+    fn process_with_consists(
+        &self,
+        rows: Vec<MartaTrainRow>,
+        consists: &consists::Consists,
+    ) -> MartaGtfsRtResults {
         let received_rows = rows.len();
         let (groups, ignored_non_realtime_rows) = group_live_rows(rows);
         let mut trip_update_entities = Vec::with_capacity(groups.len());
@@ -178,9 +191,10 @@ impl MartaGtfsRt {
                 schedule_relationship: None,
                 modified_trip: None,
             };
+            let vehicle_id = consists::vehicle_id(consists, &train_id, latest_event_unix);
             let vehicle_descriptor = VehicleDescriptor {
-                id: Some(train_id.clone()),
-                label: Some(train_id.clone()),
+                id: Some(vehicle_id.clone()),
+                label: Some(vehicle_id),
                 license_plate: None,
                 wheelchair_accessible: None,
             };
