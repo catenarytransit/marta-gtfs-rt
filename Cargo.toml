@@ -6,6 +6,7 @@ description = "Converts MARTA rail realtime arrivals into GTFS-Realtime using MA
 license = "AGPL-3.0"
 
 [dependencies]
+tokio = { version = "1.39.2", features = ["macros", "rt"] }
 jiff = { version = "1.0.3", features = ["tzdb-bundle-always"] }
 gtfs-realtime = "0.2.0"
 gtfs-structures = "0.52.0"
