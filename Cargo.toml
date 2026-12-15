@@ -1,6 +1,6 @@
 [package]
 name = "marta-gtfs-rt"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 description = "Converts MARTA rail realtime arrivals into GTFS-Realtime using MARTA static GTFS for trip matching"
 license = "AGPL-3.0"
