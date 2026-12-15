@@ -27,7 +27,7 @@ use std::collections::HashMap;
 use std::error::Error;
 use std::sync::Mutex;
 
-pub const MARTA_RAIL_REALTIME_URL: &str = "https://developerservices.itsmarta.com:18096/itsmarta/railrealtimearrivals/developerservices/traindata";
+pub const MARTA_RAIL_REALTIME_URL: &str = "https://developerservices.itsmarta.com/mcsmrail/itsmarta/railrealtimearrivals/developerservices/traindata";
 
 pub type MartaError = Box<dyn Error + Send + Sync>;
 
@@ -110,13 +110,16 @@ impl MartaGtfsRt {
         client: &reqwest::Client,
         api_key: &str,
     ) -> Result<MartaGtfsRtResults, MartaError> {
-        let response = client
-            .get(&self.config.realtime_url)
-            .query(&[("apiKey", api_key)])
+        let response = rail_realtime_request(client, &self.config.realtime_url, api_key)
             .send()
-            .await?
-            .error_for_status()?;
-        let rows = response.json::<Vec<MartaTrainRow>>().await?;
+            .await
+            .map_err(reqwest::Error::without_url)?
+            .error_for_status()
+            .map_err(reqwest::Error::without_url)?;
+        let rows = response
+            .json::<Vec<MartaTrainRow>>()
+            .await
+            .map_err(reqwest::Error::without_url)?;
         Ok(self.process_rows(rows))
     }
 
@@ -328,6 +331,14 @@ pub async fn fetch_marta_gtfs_rt(
     MartaGtfsRt::new(gtfs).fetch(client, api_key).await
 }
 
+fn rail_realtime_request(
+    client: &reqwest::Client,
+    realtime_url: &str,
+    api_key: &str,
+) -> reqwest::RequestBuilder {
+    client.get(realtime_url).query(&[("apiKey", api_key)])
+}
+
 fn feed_header() -> FeedHeader {
     FeedHeader {
         gtfs_realtime_version: "2.0".to_string(),
@@ -345,6 +356,31 @@ fn current_unix_i64() -> i64 {
 mod live_tests {
     use super::*;
     use prost::Message;
+
+    #[test]
+    fn default_rail_request_uses_mcsmrail_endpoint() {
+        let config = MartaConfig::default();
+        let client = reqwest::Client::new();
+        // Reserved characters must round-trip through query serialization.
+        let api_key = "test+key&value=1";
+        let request = rail_realtime_request(&client, &config.realtime_url, api_key)
+            .build()
+            .expect("failed to build MARTA request");
+        let url = request.url();
+
+        assert_eq!(request.method(), reqwest::Method::GET);
+        assert_eq!(url.scheme(), "https");
+        assert_eq!(url.host_str(), Some("developerservices.itsmarta.com"));
+        assert_eq!(url.port_or_known_default(), Some(443));
+        assert_eq!(
+            url.path(),
+            "/mcsmrail/itsmarta/railrealtimearrivals/developerservices/traindata"
+        );
+        assert_eq!(
+            url.query_pairs().collect::<Vec<_>>(),
+            vec![("apiKey".into(), api_key.into())]
+        );
+    }
 
     /// End-to-end live MARTA test.
     ///
