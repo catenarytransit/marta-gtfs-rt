@@ -22,12 +22,9 @@ pub(crate) fn parse_next_arrival(
 ) -> Option<Timestamp> {
     let next_time = Time::strptime("%I:%M:%S %p", next_arr.trim()).ok()?;
     let event_local = MARTA_TIMEZONE.to_datetime(*event);
-    let base = event_local.date().at(
-        next_time.hour(),
-        next_time.minute(),
-        next_time.second(),
-        0,
-    );
+    let base = event_local
+        .date()
+        .at(next_time.hour(), next_time.minute(), next_time.second(), 0);
 
     // Compare wall-clock times, as before: service dates and GTFS stop times
     // are local civil dates/times, including service-day overflow past 24:00.
@@ -39,13 +36,17 @@ pub(crate) fn parse_next_arrival(
     ];
 
     let chosen = if let Some(wait) = waiting_seconds {
-        let target = event_local.checked_add(SignedDuration::from_secs(wait)).ok()?;
+        let target = event_local
+            .checked_add(SignedDuration::from_secs(wait))
+            .ok()?;
         candidates
             .into_iter()
             .flatten()
             .min_by_key(|candidate| candidate.duration_since(target).as_secs().abs())?
     } else {
-        let earliest = event_local.checked_sub(SignedDuration::from_secs(120)).ok()?;
+        let earliest = event_local
+            .checked_sub(SignedDuration::from_secs(120))
+            .ok()?;
         candidates
             .into_iter()
             .flatten()
@@ -116,7 +117,10 @@ pub(crate) fn parse_delay_seconds(value: &str) -> Option<i64> {
 fn localize(local: DateTime) -> Option<Timestamp> {
     // Choose the first occurrence in a fall-back fold. In a spring-forward
     // gap, reject the input instead of silently adjusting the wall-clock time.
-    let timestamp = MARTA_TIMEZONE.to_ambiguous_timestamp(local).earlier().ok()?;
+    let timestamp = MARTA_TIMEZONE
+        .to_ambiguous_timestamp(local)
+        .earlier()
+        .ok()?;
     (MARTA_TIMEZONE.to_datetime(timestamp) == local).then_some(timestamp)
 }
 
@@ -136,10 +140,7 @@ mod tests {
         let event = parse_event_time("09/15/2026 11:59:50 PM").unwrap();
         let next = parse_next_arrival(&event, "12:04:00 AM", Some(250)).unwrap();
         assert_eq!(next, "2026-09-16T04:04:00Z".parse::<Timestamp>().unwrap());
-        assert_eq!(
-            parse_next_arrival(&event, "12:04:00 AM", None),
-            Some(next)
-        );
+        assert_eq!(parse_next_arrival(&event, "12:04:00 AM", None), Some(next));
     }
 
     #[test]
@@ -148,7 +149,10 @@ mod tests {
             ("01/15/2026 1:04:00 PM", "2026-01-15T18:04:00Z"),
             ("07/15/2026 01:04:00 PM", "2026-07-15T17:04:00Z"),
         ] {
-            assert_eq!(parse_event_time(input), Some(expected.parse::<Timestamp>().unwrap()));
+            assert_eq!(
+                parse_event_time(input),
+                Some(expected.parse::<Timestamp>().unwrap())
+            );
         }
         assert!(parse_event_time("not a timestamp").is_none());
     }
@@ -165,7 +169,10 @@ mod tests {
         let expected = "2026-11-01T05:30:00Z".parse::<Timestamp>().unwrap();
         assert_eq!(parse_event_time("11/01/2026 01:30:00 AM"), Some(expected));
         let event = parse_event_time("11/01/2026 01:20:00 AM").unwrap();
-        assert_eq!(parse_next_arrival(&event, "01:30:00 AM", Some(600)), Some(expected));
+        assert_eq!(
+            parse_next_arrival(&event, "01:30:00 AM", Some(600)),
+            Some(expected)
+        );
         assert_eq!(
             parse_event_time("11/01/2026 02:30:00 AM"),
             Some("2026-11-01T07:30:00Z".parse::<Timestamp>().unwrap())

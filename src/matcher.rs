@@ -1,4 +1,6 @@
-use crate::index::{normalize_line, normalize_station_name, MartaScheduleIndex, StationId, TripIndex};
+use crate::index::{
+    MartaScheduleIndex, StationId, TripIndex, normalize_line, normalize_station_name,
+};
 use crate::models::MartaTrainRow;
 use crate::time::{MARTA_TIMEZONE, parse_delay_seconds, parse_event_time, parse_next_arrival};
 use jiff::civil::{Date, DateTime};
@@ -76,7 +78,8 @@ pub(crate) fn build_observations(
         .filter_map(|(row_index, row)| {
             let event_time = parse_event_time(&row.event_time)?;
             let waiting_seconds = row.waiting_seconds.trim().parse::<i64>().ok();
-            let predicted_arrival = parse_next_arrival(&event_time, &row.next_arr, waiting_seconds)?;
+            let predicted_arrival =
+                parse_next_arrival(&event_time, &row.next_arr, waiting_seconds)?;
             let delay_seconds = parse_delay_seconds(&row.delay)?;
             let scheduled_local = MARTA_TIMEZONE
                 .to_datetime(predicted_arrival)
@@ -182,9 +185,11 @@ pub(crate) fn match_train(
     // HashSet gives cheap deduplication, then sort to make exact-tie behavior deterministic.
     let mut candidate_pairs = candidate_pairs.into_iter().collect::<Vec<_>>();
     candidate_pairs.sort_by(|(trip_a, date_a), (trip_b, date_b)| {
-        date_a
-            .cmp(date_b)
-            .then_with(|| index.trips[*trip_a].trip_id.cmp(&index.trips[*trip_b].trip_id))
+        date_a.cmp(date_b).then_with(|| {
+            index.trips[*trip_a]
+                .trip_id
+                .cmp(&index.trips[*trip_b].trip_id)
+        })
     });
 
     let mut best: Option<MatchScore> = None;
@@ -208,7 +213,10 @@ pub(crate) fn match_train(
             continue;
         }
 
-        if best.as_ref().is_none_or(|current| score.better_than(current)) {
+        if best
+            .as_ref()
+            .is_none_or(|current| score.better_than(current))
+        {
             best = Some(score);
         }
     }
@@ -240,7 +248,10 @@ fn score_specific_trip(
     let skipped_pattern_stops = count_skipped_stops(&alignment);
     let (mean, max) = score_schedule(trip, service_date, &alignment, observations)?;
     let destination_matches = destination.is_empty()
-        || trip.headsign.as_deref().is_some_and(|headsign| headsign == destination);
+        || trip
+            .headsign
+            .as_deref()
+            .is_some_and(|headsign| headsign == destination);
     Some(MatchScore {
         trip_index,
         service_date,
@@ -399,6 +410,9 @@ mod tests {
             vec![date(2026, 9, 15), date(2026, 9, 16)]
         );
         let previous_midnight = date(2026, 9, 15).at(0, 0, 0, 0);
-        assert_eq!(scheduled_local.duration_since(previous_midnight).as_secs(), 86_640);
+        assert_eq!(
+            scheduled_local.duration_since(previous_midnight).as_secs(),
+            86_640
+        );
     }
 }

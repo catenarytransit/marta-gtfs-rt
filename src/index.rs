@@ -1,5 +1,5 @@
-use jiff::civil::{Date, Weekday};
 use gtfs_structures::{DirectionType, Exception, Gtfs, RouteType};
+use jiff::civil::{Date, Weekday};
 use std::collections::{HashMap, HashSet};
 
 pub(crate) type StationId = u32;
@@ -79,7 +79,8 @@ pub struct MartaScheduleIndex {
     /// Per line and logical station, stop-time entries sorted by GTFS seconds since
     /// service-day midnight. This is the hot-path index used to binary-search a small
     /// trip candidate set without touching unrelated rail lines.
-    pub(crate) schedules_by_line_station: HashMap<String, HashMap<StationId, Vec<ScheduledStopRef>>>,
+    pub(crate) schedules_by_line_station:
+        HashMap<String, HashMap<StationId, Vec<ScheduledStopRef>>>,
     pub(crate) services: HashMap<String, ServiceRule>,
     pub(crate) rail_route_count: usize,
 }
@@ -136,11 +137,13 @@ impl MartaScheduleIndex {
                     .unwrap_or(stop.id.as_str())
                     .to_string();
 
-                let station_id = *canonical_station_to_id.entry(canonical_key.clone()).or_insert_with(|| {
-                    let id = next_station_id;
-                    next_station_id += 1;
-                    id
-                });
+                let station_id = *canonical_station_to_id
+                    .entry(canonical_key.clone())
+                    .or_insert_with(|| {
+                        let id = next_station_id;
+                        next_station_id += 1;
+                        id
+                    });
 
                 add_stop_aliases(&mut station_aliases, station_id, stop.name.as_deref());
                 if let Some(parent_id) = stop.parent_station.as_deref() {
@@ -201,8 +204,8 @@ impl MartaScheduleIndex {
         let mut schedules_by_line_station =
             HashMap::<String, HashMap<StationId, Vec<ScheduledStopRef>>>::new();
         for (trip_index, trip) in trips.iter().enumerate() {
-            let compact_trip_index = u32::try_from(trip_index)
-                .expect("MARTA rail trip count exceeds u32::MAX");
+            let compact_trip_index =
+                u32::try_from(trip_index).expect("MARTA rail trip count exceeds u32::MAX");
             let pattern = &patterns[trip.pattern_id];
             let line_index = schedules_by_line_station
                 .entry(pattern.line.clone())
@@ -230,21 +233,43 @@ impl MartaScheduleIndex {
         for service_id in used_service_ids {
             let weekly = gtfs.calendar.get(&service_id).map(|calendar| {
                 let mut weekdays = 0u8;
-                if calendar.monday { weekdays |= 1 << 0; }
-                if calendar.tuesday { weekdays |= 1 << 1; }
-                if calendar.wednesday { weekdays |= 1 << 2; }
-                if calendar.thursday { weekdays |= 1 << 3; }
-                if calendar.friday { weekdays |= 1 << 4; }
-                if calendar.saturday { weekdays |= 1 << 5; }
-                if calendar.sunday { weekdays |= 1 << 6; }
+                if calendar.monday {
+                    weekdays |= 1 << 0;
+                }
+                if calendar.tuesday {
+                    weekdays |= 1 << 1;
+                }
+                if calendar.wednesday {
+                    weekdays |= 1 << 2;
+                }
+                if calendar.thursday {
+                    weekdays |= 1 << 3;
+                }
+                if calendar.friday {
+                    weekdays |= 1 << 4;
+                }
+                if calendar.saturday {
+                    weekdays |= 1 << 5;
+                }
+                if calendar.sunday {
+                    weekdays |= 1 << 6;
+                }
                 // The published gtfs-structures 0.52 uses Jiff 0.2; this crate
                 // retains Jiff 1.0 for bundled timezone handling. Copy civil components
                 // across the version boundary without string formatting or parsing.
                 WeeklyCalendar {
-                    start_date: Date::new(calendar.start_date.year(), calendar.start_date.month(), calendar.start_date.day())
-                        .expect("valid GTFS start date"),
-                    end_date: Date::new(calendar.end_date.year(), calendar.end_date.month(), calendar.end_date.day())
-                        .expect("valid GTFS end date"),
+                    start_date: Date::new(
+                        calendar.start_date.year(),
+                        calendar.start_date.month(),
+                        calendar.start_date.day(),
+                    )
+                    .expect("valid GTFS start date"),
+                    end_date: Date::new(
+                        calendar.end_date.year(),
+                        calendar.end_date.month(),
+                        calendar.end_date.day(),
+                    )
+                    .expect("valid GTFS end date"),
                     weekdays,
                 }
             });
@@ -252,8 +277,12 @@ impl MartaScheduleIndex {
             let mut exceptions = HashMap::new();
             if let Some(calendar_dates) = gtfs.calendar_dates.get(&service_id) {
                 for exception in calendar_dates {
-                    let date = Date::new(exception.date.year(), exception.date.month(), exception.date.day())
-                        .expect("valid GTFS exception date");
+                    let date = Date::new(
+                        exception.date.year(),
+                        exception.date.month(),
+                        exception.date.day(),
+                    )
+                    .expect("valid GTFS exception date");
                     exceptions.insert(date, matches!(exception.exception_type, Exception::Added));
                 }
             }
@@ -360,10 +389,15 @@ fn add_stop_aliases(
     station_id: StationId,
     name: Option<&str>,
 ) {
-    let Some(name) = name else { return; };
+    let Some(name) = name else {
+        return;
+    };
     let normalized = normalize_station_name(name);
     if !normalized.is_empty() {
-        aliases.entry(normalized.clone()).or_default().push(station_id);
+        aliases
+            .entry(normalized.clone())
+            .or_default()
+            .push(station_id);
     }
 
     // MARTA uses both the expanded and abbreviated form of Hamilton E. Holmes in
@@ -394,7 +428,10 @@ fn add_stop_aliases(
     for suffix in [" CENTER", " PARK"] {
         if let Some(shorter) = normalized.strip_suffix(suffix) {
             if shorter.len() >= 4 {
-                aliases.entry(shorter.to_string()).or_default().push(station_id);
+                aliases
+                    .entry(shorter.to_string())
+                    .or_default()
+                    .push(station_id);
             }
         }
     }
@@ -413,10 +450,7 @@ mod calendar_tests {
                 end_date: date(2026, 9, 20),
                 weekdays: 0b0001_1111,
             }),
-            exceptions: HashMap::from([
-                (date(2026, 9, 15), false),
-                (date(2026, 9, 19), true),
-            ]),
+            exceptions: HashMap::from([(date(2026, 9, 15), false), (date(2026, 9, 19), true)]),
         };
         assert!(rule.runs_on(date(2026, 9, 14)));
         assert!(!rule.runs_on(date(2026, 9, 15)));

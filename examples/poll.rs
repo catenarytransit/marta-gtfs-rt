@@ -21,11 +21,8 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
     loop {
         match converter.fetch(&client, &api_key).await {
             Ok(result) => {
-                tokio::fs::write(
-                    "marta_trip_updates.pb",
-                    result.trip_updates.encode_to_vec(),
-                )
-                .await?;
+                tokio::fs::write("marta_trip_updates.pb", result.trip_updates.encode_to_vec())
+                    .await?;
                 tokio::fs::write(
                     "marta_vehicle_positions.pb",
                     result.vehicle_positions.encode_to_vec(),

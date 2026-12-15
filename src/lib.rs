@@ -13,16 +13,16 @@ pub use index::MartaScheduleIndex;
 pub use matcher::MatcherConfig;
 pub use models::MartaTrainRow;
 
-use crate::index::{normalize_line, normalize_station_name, TripIndex};
+use crate::index::{TripIndex, normalize_line, normalize_station_name};
 use crate::matcher::{group_live_rows, match_train};
 use crate::time::{parse_delay_seconds, parse_event_time, parse_next_arrival};
-use jiff::{civil::Date, Timestamp};
 use gtfs_realtime::trip_update::{StopTimeEvent, StopTimeUpdate};
 use gtfs_realtime::{
     FeedEntity, FeedHeader, FeedMessage, Position, TripDescriptor, TripUpdate, VehicleDescriptor,
     VehiclePosition,
 };
 use gtfs_structures::Gtfs;
+use jiff::{Timestamp, civil::Date};
 use std::collections::HashMap;
 use std::error::Error;
 use std::sync::Mutex;
@@ -134,7 +134,9 @@ impl MartaGtfsRt {
         let mut matched_trains = 0usize;
 
         for group in groups {
-            let Some(first) = group.first() else { continue; };
+            let Some(first) = group.first() else {
+                continue;
+            };
             let train_id = first.train_id.trim().to_string();
             let line = normalize_line(&first.line);
             let direction = first.direction.trim().to_ascii_uppercase();
@@ -146,7 +148,10 @@ impl MartaGtfsRt {
                 .unwrap_or_else(current_unix_i64);
 
             let preferred = {
-                let cache = self.assignments.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                let cache = self
+                    .assignments
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
                 cache.get(&train_id).and_then(|cached| {
                     let age = latest_event_unix.saturating_sub(cached.last_seen_unix);
                     (age <= self.config.assignment_ttl_seconds
@@ -157,12 +162,8 @@ impl MartaGtfsRt {
                 })
             };
 
-            let Some(matched) = match_train(
-                &self.index,
-                &group,
-                &self.config.matcher,
-                preferred,
-            ) else {
+            let Some(matched) = match_train(&self.index, &group, &self.config.matcher, preferred)
+            else {
                 unmatched_train_ids.push(train_id);
                 continue;
             };
@@ -186,8 +187,12 @@ impl MartaGtfsRt {
 
             let mut stop_time_updates = Vec::with_capacity(matched.row_stop_positions.len());
             for &(row_index, stop_index) in &matched.row_stop_positions {
-                let Some(row) = group.get(row_index) else { continue; };
-                let Some(event_time) = parse_event_time(&row.event_time) else { continue; };
+                let Some(row) = group.get(row_index) else {
+                    continue;
+                };
+                let Some(event_time) = parse_event_time(&row.event_time) else {
+                    continue;
+                };
                 let waiting_seconds = row.waiting_seconds.trim().parse::<i64>().ok();
                 let Some(predicted_arrival) =
                     parse_next_arrival(&event_time, &row.next_arr, waiting_seconds)
@@ -195,7 +200,9 @@ impl MartaGtfsRt {
                     continue;
                 };
                 let delay = parse_delay_seconds(&row.delay);
-                let Some(stop_id) = trip.stop_ids.get(stop_index).cloned() else { continue; };
+                let Some(stop_id) = trip.stop_ids.get(stop_index).cloned() else {
+                    continue;
+                };
                 let stop_sequence = trip.stop_sequences.get(stop_index).copied();
 
                 stop_time_updates.push(StopTimeUpdate {
@@ -274,7 +281,10 @@ impl MartaGtfsRt {
             });
 
             {
-                let mut cache = self.assignments.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                let mut cache = self
+                    .assignments
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
                 cache.insert(
                     train_id,
                     CachedAssignment {
@@ -401,15 +411,14 @@ mod live_tests {
     #[tokio::test]
     #[ignore]
     async fn live_marta_end_to_end() {
-        const GTFS_URL: &str =
-            "https://itsmarta.com/google_transit_feed/google_transit.zip";
+        const GTFS_URL: &str = "https://itsmarta.com/google_transit_feed/google_transit.zip";
 
         println!("======================================================");
         println!("MARTA GTFS-RT LIVE END-TO-END TEST");
         println!("======================================================");
 
-        let api_key = std::env::var("MARTA_API_KEY")
-            .expect("MARTA_API_KEY environment variable must be set");
+        let api_key =
+            std::env::var("MARTA_API_KEY").expect("MARTA_API_KEY environment variable must be set");
 
         println!("1. Downloading static MARTA GTFS...");
         println!("   {GTFS_URL}");
@@ -495,10 +504,7 @@ mod live_tests {
             "VehiclePosition entities:  {}",
             result.vehicle_positions.entity.len()
         );
-        println!(
-            "Alert entities:            {}",
-            result.alerts.entity.len()
-        );
+        println!("Alert entities:            {}", result.alerts.entity.len());
 
         /*
          * Every successfully matched train currently produces exactly:
@@ -528,17 +534,9 @@ mod live_tests {
                 .as_ref()
                 .expect("TripUpdate entity did not contain TripUpdate");
 
-            let trip_id = trip_update
-                .trip
-                .trip_id
-                .as_deref()
-                .unwrap_or("<missing>");
+            let trip_id = trip_update.trip.trip_id.as_deref().unwrap_or("<missing>");
 
-            let route_id = trip_update
-                .trip
-                .route_id
-                .as_deref()
-                .unwrap_or("<missing>");
+            let route_id = trip_update.trip.route_id.as_deref().unwrap_or("<missing>");
 
             let start_date = trip_update
                 .trip
@@ -575,15 +573,10 @@ mod live_tests {
                     "    seq={:?} stop={:?} arrival={:?}",
                     stop.stop_sequence,
                     stop.stop_id,
-                    stop.arrival
-                        .as_ref()
-                        .and_then(|arrival| arrival.time)
+                    stop.arrival.as_ref().and_then(|arrival| arrival.time)
                 );
 
-                assert!(
-                    stop.stop_id.is_some(),
-                    "StopTimeUpdate is missing stop_id"
-                );
+                assert!(stop.stop_id.is_some(), "StopTimeUpdate is missing stop_id");
 
                 assert!(
                     stop.arrival
@@ -602,18 +595,9 @@ mod live_tests {
         let vehicle_bytes = result.vehicle_positions.encode_to_vec();
         let alert_bytes = result.alerts.encode_to_vec();
 
-        println!(
-            "   TripUpdates:      {} bytes",
-            trip_update_bytes.len()
-        );
-        println!(
-            "   VehiclePositions: {} bytes",
-            vehicle_bytes.len()
-        );
-        println!(
-            "   Alerts:           {} bytes",
-            alert_bytes.len()
-        );
+        println!("   TripUpdates:      {} bytes", trip_update_bytes.len());
+        println!("   VehiclePositions: {} bytes", vehicle_bytes.len());
+        println!("   Alerts:           {} bytes", alert_bytes.len());
 
         assert!(
             !trip_update_bytes.is_empty(),

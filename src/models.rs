@@ -42,12 +42,15 @@ mod tests {
 
     #[test]
     fn filters_scheduled_only_rows() {
-        let live: MartaTrainRow = serde_json::from_str(r#"{
+        let live: MartaTrainRow = serde_json::from_str(
+            r#"{
             "DESTINATION":"Airport","DIRECTION":"S","EVENT_TIME":"09/15/2026 10:40:05 PM",
             "IS_REALTIME":"true","LINE":"GOLD","NEXT_ARR":"10:51:31 PM",
             "STATION":"LAKEWOOD STATION","TRAIN_ID":"302","WAITING_SECONDS":"640",
             "WAITING_TIME":"10 min","DELAY":"T348S","LATITUDE":"33.758661","LONGITUDE":"-84.38765"
-        }"#).unwrap();
+        }"#,
+        )
+        .unwrap();
         assert!(live.is_live());
 
         let scheduled: MartaTrainRow = serde_json::from_str(r#"{
